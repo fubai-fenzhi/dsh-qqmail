@@ -1,9 +1,14 @@
 # dsh-qqmail
 
+[![npm](https://img.shields.io/npm/v/@fubai-fenzhi/dsh-qqmail)](https://www.npmjs.com/package/@fubai-fenzhi/dsh-qqmail)
+
 Manage a QQ mailbox (`@qq.com`) from DeepSeek Harness: list and read mail, search,
 file messages by rule, mark read, remove duplicates, and send — all over IMAP and
 SMTP with a small client written against `node:tls`, so the package has **no
 runtime dependencies**.
+
+Install from npm as `@fubai-fenzhi/dsh-qqmail`, or add the local directory through
+**Plugins** > **Add plugin**.
 
 ## What it registers
 
