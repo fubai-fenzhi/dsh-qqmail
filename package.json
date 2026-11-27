@@ -1,5 +1,5 @@
 {
-  "name": "dsh-qqmail",
+  "name": "@fubai-fenzhi/dsh-qqmail",
   "version": "0.1.1",
   "type": "module",
   "description": "Manage a QQ mailbox from DSH: read, search, archive by rule, mark read, deduplicate, and send — over IMAP/SMTP with a dependency-free client.",
