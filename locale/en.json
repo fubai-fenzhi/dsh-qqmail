@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "QQ Mail",
+    "description": "Read, search, file, mark read, deduplicate, and send a QQ mailbox over IMAP/SMTP, with rule-based archiving that previews before it moves anything.",
+    "detail": "docs/DETAIL.md"
+  }
+}
