@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "QQ 邮箱",
+    "description": "通过 IMAP/SMTP 管理 QQ 邮箱：查看、搜索、按规则归档、标记已读、去重和发信，批量操作一律先预览再执行。",
+    "detail": "docs/DETAIL.md"
+  }
+}
