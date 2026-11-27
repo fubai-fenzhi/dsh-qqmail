@@ -66,5 +66,4 @@ jobs:
           fi
 
       - name: Publish with provenance
-        run: __PUBLISH_CMD__ --provenance --access public --ignore-scripts
-__NODE_AUTH_ENV__
+        run: npm publish --provenance --access public --ignore-scripts
