@@ -1,8 +1,8 @@
 {
   "name": "@fubai-fenzhi/dsh-qqmail",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
-  "description": "Manage a QQ mailbox from DSH: read, search, archive by rule, mark read, deduplicate, and send — over IMAP/SMTP with a dependency-free client.",
+  "description": "给常用 QQ 邮箱的人：在 DSH 里收发邮件、收拾收件箱，不必切到网页版。",
   "license": "MIT",
   "author": "fubai-fenzhi",
   "keywords": [
