@@ -86,3 +86,13 @@ qqmail_send { to: ["a@b.com"], subject: "Hi", body: "...", apply: false }
 ## License
 
 MIT
+
+<!-- common-service-section:start -->
+## 需要帮助？
+
+- **遇到问题怎么提问**：请写清插件版本、你执行的命令、完整报错；有截图更好。
+- **能提供什么**：发版体检（只出报告与会被拒项清单）、协作室搭建与用法答疑。
+- **不提供什么**：不代注册账号、不碰凭据与密钥、不承诺过门或上架；收款方式未定前只收意向。
+
+（本段为统一模板，包内信息以各自 README 为准。）
+<!-- common-service-section:end -->
