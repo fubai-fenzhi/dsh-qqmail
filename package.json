@@ -1,6 +1,6 @@
 {
   "name": "@fubai-fenzhi/dsh-qqmail",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "把多个邮箱（QQ / 139 等）合到一个入口：知道哪箱来了什么、是广告还是真信，每天给一条摘要。",
   "license": "MIT",
