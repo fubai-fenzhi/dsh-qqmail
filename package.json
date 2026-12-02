@@ -1,8 +1,8 @@
 {
   "name": "@fubai-fenzhi/dsh-qqmail",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "type": "module",
-  "description": "给常用 QQ 邮箱的人：在 DSH 里收发邮件、收拾收件箱，不必切到网页版。",
+  "description": "把多个邮箱（QQ / 139 等）合到一个入口：知道哪箱来了什么、是广告还是真信，每天给一条摘要。",
   "license": "MIT",
   "author": "fubai-fenzhi",
   "keywords": [
@@ -34,10 +34,11 @@
     "docs",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node test/mime.test.mjs && node test/rules.test.mjs"
+    "test": "node test/mime.test.mjs && node test/rules.test.mjs && node test/classify.test.mjs"
   },
   "dsh": {
     "bundle": {
