@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { truncate } from './lib/qqmail.mjs';
 import { SKILL_REGISTRATION } from './lib/skill.mjs';
+import { accountRuntimeConfig, loadAccounts, pickAccount } from './lib/accounts.mjs';
+import { CATEGORIES, CATEGORY_ORDER, formatCounts } from './lib/classify.mjs';
 
 export const name = 'dsh-qqmail';
 export const inject = ['tools'];
@@ -29,6 +31,11 @@ function objectSchema(properties, required = []) {
   return { type: 'object', additionalProperties: false, properties, required };
 }
 
+const ACCOUNT_PROP = {
+  type: 'string',
+  description: '账号 id（先跑 qqmail_accounts 看列表）；省略时用第一个账号',
+};
+
 function normalizeConfig(config) {
   const source = config && typeof config === 'object' ? config : {};
   const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
@@ -41,6 +48,11 @@ function normalizeConfig(config) {
     imapPort: Number.isInteger(source.imapPort) ? source.imapPort : undefined,
     smtpPort: Number.isInteger(source.smtpPort) ? source.smtpPort : undefined,
     timeoutMs: Number.isInteger(source.timeoutMs) ? source.timeoutMs : undefined,
+    // Multi-account: the account book may live in the row or in ~/.dsh/mail-accounts.json.
+    accounts: Array.isArray(source.accounts) ? source.accounts : undefined,
+    accountsFile: text(source.accountsFile),
+    provider: text(source.provider),
+    accountId: text(source.accountId),
   };
 }
 
@@ -53,6 +65,16 @@ function normalizeConfig(config) {
  * through argv or the environment.
  */
 function callTool(config, op, params = {}) {
+  const base = normalizeConfig(config);
+  const { accounts: inlineAccounts, accountsFile, ...rest } = base;
+  let runtime;
+  try {
+    const accounts = loadAccounts({ ...rest, accounts: inlineAccounts, accountsFile });
+    const account = pickAccount(accounts, params.account);
+    runtime = accountRuntimeConfig(account, rest);
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [WORKER], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -98,7 +120,7 @@ function callTool(config, op, params = {}) {
       }
       resolve(payload.data);
     });
-    child.stdin.end(JSON.stringify({ config: normalizeConfig(config), op, params }));
+    child.stdin.end(JSON.stringify({ config: runtime, op, params }));
   });
 }
 
@@ -119,10 +141,10 @@ export function apply(ctx, config) {
     name: 'qqmail_check',
     description:
       'Verify QQ Mail IMAP login and report inbox counts plus every folder with its message and unread counts. Run this first; it is read-only.',
-    parameters: objectSchema({}),
+    parameters: objectSchema({ account: ACCOUNT_PROP }),
     output: textOutput,
-    async execute() {
-      const result = await callTool(config, 'check');
+    async execute(args) {
+      const result = await callTool(config, 'check', { account: args.account });
       return {
         text: [
           `登录成功：${result.email}`,
@@ -142,6 +164,7 @@ export function apply(ctx, config) {
     description:
       'List recent messages in a QQ Mail folder, newest first by Date header. Read-only. Use folder "INBOX" by default; unread-only with unseen=true.',
     parameters: objectSchema({
+      account: ACCOUNT_PROP,
       folder: { type: 'string', description: 'Folder name as shown in qqmail_check, e.g. INBOX or 其他文件夹/通知-npm.' },
       limit: { type: 'integer', description: 'How many messages to show (default 20).' },
       unseen: { type: 'boolean', description: 'Only unread messages.' },
@@ -149,6 +172,7 @@ export function apply(ctx, config) {
     output: textOutput,
     async execute(args) {
       const result = await callTool(config, 'list', {
+        account: args.account,
         folder: args.folder ?? 'INBOX',
         limit: args.limit ?? 20,
         unseen: Boolean(args.unseen),
@@ -166,6 +190,7 @@ export function apply(ctx, config) {
       'Read one message by UID. Read-only unless markSeen=true. Returns headers, attachment names, and the text body (HTML is converted to text).',
     parameters: objectSchema(
       {
+        account: ACCOUNT_PROP,
         uid: { type: 'string', description: 'Message UID from qqmail_list.' },
         folder: { type: 'string', description: 'Folder name; default INBOX.' },
         markSeen: { type: 'boolean', description: 'Mark the message as read (default false).' },
@@ -175,6 +200,7 @@ export function apply(ctx, config) {
     output: textOutput,
     async execute(args) {
       const message = await callTool(config, 'read', {
+        account: args.account,
         uid: String(args.uid),
         folder: args.folder ?? 'INBOX',
         markSeen: Boolean(args.markSeen),
@@ -202,6 +228,7 @@ export function apply(ctx, config) {
       'Search subject, sender and date within the newest N messages of a folder (QQ server SEARCH is unreliable for non-ASCII). Read-only.',
     parameters: objectSchema(
       {
+        account: ACCOUNT_PROP,
         keyword: { type: 'string', description: 'Case-insensitive substring to look for.' },
         folder: { type: 'string', description: 'Folder name; default INBOX.' },
         limit: { type: 'integer', description: 'Max hits to return (default 10).' },
@@ -212,6 +239,7 @@ export function apply(ctx, config) {
     output: textOutput,
     async execute(args) {
       const result = await callTool(config, 'search', {
+        account: args.account,
         keyword: args.keyword,
         folder: args.folder ?? 'INBOX',
         limit: args.limit ?? 10,
@@ -230,6 +258,7 @@ export function apply(ctx, config) {
       'Move messages out of a folder according to rules (first match wins). Dry-run unless apply=true. Rule fields: name, from[] and/or subject[] substrings, excludeSubject[], moveTo (must live under 其他文件夹/).',
     parameters: objectSchema(
       {
+        account: ACCOUNT_PROP,
         rules: {
           type: 'array',
           description: 'Rules, evaluated in order; each message is claimed by the first matching rule.',
@@ -255,6 +284,7 @@ export function apply(ctx, config) {
     output: textOutput,
     async execute(args) {
       const result = await callTool(config, 'archive', {
+        account: args.account,
         rules: args.rules,
         folder: args.folder ?? 'INBOX',
         scan: args.scan ?? 500,
@@ -282,6 +312,7 @@ export function apply(ctx, config) {
       'Mark unread messages as read when their sender matches any given substring. Dry-run unless apply=true.',
     parameters: objectSchema(
       {
+        account: ACCOUNT_PROP,
         senders: {
           type: 'array',
           items: { type: 'string' },
@@ -296,6 +327,7 @@ export function apply(ctx, config) {
     output: textOutput,
     async execute(args) {
       const result = await callTool(config, 'markSeen', {
+        account: args.account,
         senders: args.senders,
         folder: args.folder ?? 'INBOX',
         limit: args.limit ?? 200,
@@ -317,6 +349,7 @@ export function apply(ctx, config) {
       'Remove duplicate copies inside one folder (same Message-ID). Dry-run unless apply=true. QQ re-imports history and creates exact duplicates, so run this after archiving.',
     parameters: objectSchema(
       {
+        account: ACCOUNT_PROP,
         folder: { type: 'string', description: 'Folder to clean, e.g. 其他文件夹/通知-npm.' },
         apply: { type: 'boolean', description: 'false (default) reports only; true deletes duplicates.' },
       },
@@ -324,7 +357,11 @@ export function apply(ctx, config) {
     ),
     output: textOutput,
     async execute(args) {
-      const result = await callTool(config, 'dedupe', { folder: args.folder, apply: Boolean(args.apply) });
+      const result = await callTool(config, 'dedupe', {
+        account: args.account,
+        folder: args.folder,
+        apply: Boolean(args.apply),
+      });
       return {
         text: [
           `# ${result.folder} 共 ${result.messages} 封，唯 Message-ID ${result.uniqueIds} 个，重复 ${result.duplicates} 封`,
@@ -345,6 +382,7 @@ export function apply(ctx, config) {
       'Compose a mail. Defaults to a dry-run preview (nothing is sent); pass apply=true to actually send through smtp.qq.com. Attachments are absolute paths.',
     parameters: objectSchema(
       {
+        account: ACCOUNT_PROP,
         to: { type: 'array', items: { type: 'string' }, description: 'Recipient addresses.' },
         cc: { type: 'array', items: { type: 'string' }, description: 'Cc addresses.' },
         subject: { type: 'string', description: 'Subject line.' },
@@ -358,6 +396,7 @@ export function apply(ctx, config) {
     output: textOutput,
     async execute(args) {
       const result = await callTool(config, 'send', {
+        account: args.account,
         to: args.to,
         cc: args.cc ?? [],
         subject: args.subject,
@@ -411,6 +450,134 @@ export function apply(ctx, config) {
       return { text: `已保存账号 ${email} 到 ${target}（权限 600）。现在可以运行 qqmail_check 验证登录。` };
     },
     presentCall: present('保存邮箱授权码'),
+  });
+
+  ctx.tools.register({
+    name: 'qqmail_accounts',
+    description:
+      'List the mailboxes this plugin manages (id, label, provider, address, host) and whether each secret file exists. Read-only. Pass probe=true to also verify login for every account (slower).',
+    parameters: objectSchema({
+      probe: { type: 'boolean', description: 'Also connect and verify each account (default false).' },
+    }),
+    output: textOutput,
+    async execute(args) {
+      const accounts = loadAccounts(normalizeConfig(config));
+      const lines = [`已配置 ${accounts.length} 个账号：`];
+      for (const account of accounts) {
+        const hasSecret = existsSync(account.secretFile);
+        lines.push(
+          `· ${account.id}  ${account.label}  ${account.email || '(未填地址)'}`,
+          `   provider=${account.provider}  imap=${account.imapHost}:${account.imapPort}  smtp=${account.smtpHost}:${account.smtpPort}`,
+          `   凭据文件：${hasSecret ? '存在' : '缺失'}  ${account.secretFile}`,
+        );
+        if (args.probe) {
+          try {
+            const status = await callTool(config, 'check', { account: account.id });
+            lines.push(`   连接：成功（收件箱 ${status.inbox.messages} 封 / 未读 ${status.inbox.unseen}）`);
+          } catch (error) {
+            lines.push(`   连接：失败 — ${String(error?.message ?? error).split('\n')[0]}`);
+          }
+        }
+      }
+      return { text: lines.join('\n') };
+    },
+    presentCall: present('列出邮箱账号'),
+  });
+
+  ctx.tools.register({
+    name: 'qqmail_digest',
+    description:
+      'Summarize what arrived recently in one or all mailboxes: counts per category (person / bill / security / platform / ad / suspicious) plus the newest few with their tag. Read-only; nothing is marked or moved.',
+    parameters: objectSchema({
+      account: ACCOUNT_PROP,
+      hours: { type: 'integer', description: 'Window in hours (default 24).' },
+      limit: { type: 'integer', description: 'Max messages listed per account (default 8).' },
+      folder: { type: 'string', description: 'Folder name; default INBOX.' },
+    }),
+    output: textOutput,
+    async execute(args) {
+      const accounts = loadAccounts(normalizeConfig(config));
+      const targets = args.account ? [pickAccount(accounts, args.account)] : accounts;
+      const hours = Number.isInteger(args.hours) ? args.hours : 24;
+      const limit = Number.isInteger(args.limit) ? args.limit : 8;
+      const lines = [];
+      for (const account of targets) {
+        lines.push(`${account.label} · ${account.email || account.id}`);
+        try {
+          const result = await callTool(config, 'digest', {
+            account: account.id,
+            hours,
+            limit,
+            folder: args.folder ?? 'INBOX',
+          });
+          lines.push(
+            `  ${result.folder} ${result.total} 封 / 未读 ${result.unread}`,
+            `  近 ${hours} 小时新到 ${result.recentCount} 封：${formatCounts(result.counts)}`,
+          );
+          for (const message of result.recent) {
+            lines.push(
+              `    · ${message.date}  ${CATEGORIES[message.category]?.label ?? message.category}  ${truncate(message.from, 26)}  |  ${truncate(message.subject, 46)}`,
+            );
+          }
+          if (!result.recent.length && result.latest) {
+            lines.push(`    （窗口内无新信；最近一封是 ${result.latest.date}）`);
+          }
+        } catch (error) {
+          lines.push(`  失败：${String(error?.message ?? error).split('\n')[0]}`);
+        }
+        lines.push('');
+      }
+      return { text: lines.join('\n').trimEnd() };
+    },
+    presentCall: present('邮箱摘要'),
+  });
+
+  ctx.tools.register({
+    name: 'qqmail_account_setup',
+    description:
+      'Add or update one mailbox in ~/.dsh/mail-accounts.json (mode 600) so qqmail_digest and the other tools can manage several accounts. Only points at a secret file; never stores the authorization code.',
+    parameters: objectSchema(
+      {
+        id: { type: 'string', description: 'Short account id, e.g. qq or 139.' },
+        provider: { type: 'string', description: 'qq / 139 / 163 / gmail / icloud / custom.' },
+        email: { type: 'string', description: 'Full mailbox address.' },
+        label: { type: 'string', description: 'Display name; defaults to the provider label.' },
+        secretFile: { type: 'string', description: 'Secret file path, or a bare name under ~/.dsh (e.g. mail-139.json).' },
+      },
+      ['id', 'email'],
+    ),
+    output: textOutput,
+    async execute(args) {
+      const account = {
+        id: String(args.id ?? '').trim(),
+        provider: String(args.provider ?? 'custom').trim(),
+        email: String(args.email ?? '').trim(),
+        ...(args.label ? { label: String(args.label).trim() } : {}),
+        ...(args.secretFile ? { secretFile: String(args.secretFile).trim() } : {}),
+      };
+      if (!account.id || !account.email) throw new Error('id 和 email 都不能为空');
+      const file = join(homedir(), '.dsh', 'mail-accounts.json');
+      let book = { accounts: [] };
+      if (existsSync(file)) {
+        try {
+          const parsed = JSON.parse(readFileSync(file, 'utf8'));
+          if (Array.isArray(parsed?.accounts)) book = parsed;
+        } catch {
+          book = { accounts: [] };
+        }
+      }
+      const index = book.accounts.findIndex((item) => item.id === account.id);
+      if (index >= 0) book.accounts[index] = { ...book.accounts[index], ...account };
+      else book.accounts.push(account);
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(file, `${JSON.stringify(book, null, 2)}\n`, { mode: 0o600 });
+      return {
+        text: `${index >= 0 ? '已更新' : '已添加'}账号 ${account.id}（${account.email}）\n文件：${file}\n现有账号：${book.accounts
+          .map((item) => item.id)
+          .join(', ')}`,
+      };
+    },
+    presentCall: present('登记邮箱账号'),
   });
 
   const skills = ctx.get('skills');
