@@ -2,10 +2,12 @@
 
 [![npm](https://img.shields.io/npm/v/@fubai-fenzhi/dsh-qqmail)](https://www.npmjs.com/package/@fubai-fenzhi/dsh-qqmail)
 
-Manage a QQ mailbox (`@qq.com`) from DeepSeek Harness: list and read mail, search,
-file messages by rule, mark read, remove duplicates, and send — all over IMAP and
-SMTP with a small client written against `node:tls`, so the package has **no
-runtime dependencies**.
+Manage mailboxes from DeepSeek Harness over IMAP/SMTP: list and read mail, search,
+file messages by rule, mark read, remove duplicates, and send. Since 0.2.0 it also
+manages **several mailboxes at once** (QQ, 139, and other providers) and produces a
+**classified daily digest** — which box received what, and whether it is a real
+letter, a bill, a code, a platform notice, or an ad. The client is written against
+`node:tls`, so the package has **no runtime dependencies**.
 
 Install from npm as `@fubai-fenzhi/dsh-qqmail`, or add the local directory through
 **Plugins** > **Add plugin**.
@@ -22,7 +24,38 @@ Install from npm as `@fubai-fenzhi/dsh-qqmail`, or add the local directory throu
 | `qqmail_mark_read` | Mark unread mail as read by sender. Dry-run by default. |
 | `qqmail_dedupe` | Delete duplicate copies (same `Message-ID`) inside one folder. |
 | `qqmail_send` | Compose; preview by default, send only with `apply: true`. |
+| `qqmail_accounts` | List managed mailboxes and whether each secret file exists. |
+| `qqmail_account_setup` | Point at one mailbox's secret file (`~/.dsh/mail-accounts.json`). |
+| `qqmail_digest` | Per-mailbox digest: counts per category + the newest few, read-only. |
 | `qqmail_setup` | Store the address and authorization code in a local secret file (mode 600). |
+
+Every tool accepts `account: "<id>"`; omitted, the first account in the book wins.
+
+## Several mailboxes
+
+Accounts live in `~/.dsh/mail-accounts.json` (mode 600) and only point at secret
+files — the authorization codes stay in their own files:
+
+```json
+{
+  "accounts": [
+    { "id": "qq",  "provider": "qq",  "email": "12345678@qq.com",      "secretFile": "qqmail.json" },
+    { "id": "139", "provider": "139", "email": "13800000000@139.com",  "secretFile": "mail-139.json" }
+  ]
+}
+```
+
+Provider presets (`qq`, `139`, `163`, `gmail`, `icloud`, `custom`) fill in the
+IMAP/SMTP hosts and the folder rules — QQ needs custom folders under `其他文件夹/`,
+others may create them at the root.
+
+## Daily digest
+
+`qqmail_digest` answers "what arrived, and is it worth reading": per mailbox it
+reports total/unread, how many messages arrived in the window, a per-category
+breakdown (`person` / `bill` / `security` / `platform` / `ad` / `suspicious`), and
+the newest few with their tag. It never marks or moves anything.
+
 
 A companion skill (`qqmail`) carries the workflow and the provider-specific traps.
 
