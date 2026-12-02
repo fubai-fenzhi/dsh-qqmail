@@ -49,6 +49,30 @@ Provider presets (`qq`, `139`, `163`, `gmail`, `icloud`, `custom`) fill in the
 IMAP/SMTP hosts and the folder rules — QQ needs custom folders under `其他文件夹/`,
 others may create them at the root.
 
+### 139 邮箱示例（只读）
+
+139 用 `provider: "139"` 即可，预设会填 `imap.139.com:993` 与 `smtp.139.com:465`；
+要手写就显式给 `imapHost` / `smtpHost`：
+
+```json
+{ "id": "139", "provider": "139", "email": "手机号@139.com", "secretFile": "mail-139.json",
+  "imapHost": "imap.139.com", "smtpHost": "smtp.139.com" }
+```
+
+准备工作（缺一步都连不上）：
+
+1. 网页版 <https://mail.139.com> → 设置 → 账户与安全 → 邮箱协议设置，**勾选开启 IMAP/SMTP**（只有 POP3 开着会报 `errno:1328 custom imap off`）并过短信验证；
+2. 同一页「获取授权码 / 客户端授权码」生成授权码（约 90 天有效），填进 `mail-139.json` 的 `authcode`，不是登录密码。
+
+**139 上不可用的能力**（实测，2026-12-02）：
+
+- **自定义文件夹归档 / 移动**：139 的 CAPS 没有 `MOVE`；它的 `COPY` 会返回 OK 但可能不落地，且 `\Deleted + EXPUNGE` 会生效——按「COPY + 删原件」自动归档会**静默丢信**。插件因此对无 `MOVE` 的服务商不再自动归档，139 只做只读（摘要、搜索、读信）。
+- **文件夹层级**：没有 QQ 那种「其他文件夹」根，只有 INBOX / 草稿箱 / 已发送 / 已删除 / 垃圾邮件 五个平铺目录。
+- **STATUS 计数**：明显延迟（目录里已有邮件时 `STATUS MESSAGES` 仍可能报 0），对账要用 `SEARCH`；发信前别拿 STATUS 判断。
+
+可用：登录、LIST、SELECT、SEARCH、取头部（主题/日期/发件人）、中文文件夹名。
+整理请走网页端「新建并移入」——那是 139 自己可靠的路径。
+
 ## Daily digest
 
 `qqmail_digest` answers "what arrived, and is it worth reading": per mailbox it
