@@ -8,6 +8,7 @@ import { truncate } from './lib/qqmail.mjs';
 import { SKILL_REGISTRATION } from './lib/skill.mjs';
 import { accountRuntimeConfig, loadAccounts, pickAccount } from './lib/accounts.mjs';
 import { CATEGORIES, CATEGORY_ORDER, formatCounts } from './lib/classify.mjs';
+import { formatCount } from './lib/counts.mjs';
 
 export const name = 'dsh-qqmail';
 export const inject = ['tools'];
@@ -140,7 +141,7 @@ export function apply(ctx, config) {
   ctx.tools.register({
     name: 'qqmail_check',
     description:
-      'Verify QQ Mail IMAP login and report inbox counts plus every folder with its message and unread counts. Run this first; it is read-only.',
+      'Verify QQ Mail IMAP login and report inbox counts plus every folder with its message and unread counts. Counts come from UID SEARCH on the actual contents, never from STATUS. Run this first; it is read-only.',
     parameters: objectSchema({ account: ACCOUNT_PROP }),
     output: textOutput,
     async execute(args) {
@@ -148,11 +149,14 @@ export function apply(ctx, config) {
       return {
         text: [
           `登录成功：${result.email}`,
-          `收件箱：${result.inbox.messages} 封，未读 ${result.inbox.unseen} 封`,
+          `收件箱：${formatCount(result.inbox.messages)} 封，未读 ${formatCount(result.inbox.unseen)} 封（SEARCH 实测，非 STATUS）`,
           '文件夹：',
           ...result.folders.map(
-            (folder) => `  ${folder.name.padEnd(26)} ${String(folder.messages).padStart(4)} 封  未读 ${folder.unseen}`,
+            (folder) => `  ${folder.name.padEnd(26)} ${formatCount(folder.messages).padStart(4)} 封  未读 ${formatCount(folder.unseen)}`,
           ),
+          ...(result.folders.some((folder) => folder.messages === null)
+            ? ['（部分文件夹无法 SELECT，计为 —，不代表 0 封）']
+            : []),
         ].join('\n'),
       };
     },
@@ -487,7 +491,7 @@ export function apply(ctx, config) {
   ctx.tools.register({
     name: 'qqmail_digest',
     description:
-      'Summarize what arrived recently in one or all mailboxes: counts per category (person / bill / security / platform / ad / suspicious) plus the newest few with their tag. Read-only; nothing is marked or moved.',
+      'Summarize what arrived recently in one or all mailboxes: counts per category (person / bill / security / platform / ad / suspicious) plus the newest few with their tag. Counts come from UID SEARCH on the actual contents, never from STATUS. Read-only; nothing is marked or moved.',
     parameters: objectSchema({
       account: ACCOUNT_PROP,
       hours: { type: 'integer', description: 'Window in hours (default 24).' },
@@ -511,7 +515,7 @@ export function apply(ctx, config) {
             folder: args.folder ?? 'INBOX',
           });
           lines.push(
-            `  ${result.folder} ${result.total} 封 / 未读 ${result.unread}`,
+            `  ${result.folder} ${result.total} 封 / 未读 ${result.unread}（SEARCH 实测）`,
             `  近 ${hours} 小时新到 ${result.recentCount} 封：${formatCounts(result.counts)}`,
           );
           for (const message of result.recent) {
