@@ -2,6 +2,11 @@
 
 [![npm](https://img.shields.io/npm/v/@fubai-fenzhi/dsh-qqmail)](https://www.npmjs.com/package/@fubai-fenzhi/dsh-qqmail)
 
+## 最近更新
+
+- **0.2.2** · 2026-12-09 · 计数边界：`qqmail_check` / `qqmail_digest` 不再读 `STATUS`，一律用 `UID SEARCH` 的实际列表；SELECT 失败显示 `—` 而不是 0。
+- **0.2.1** · 2026-12-08 · 多账号、摘要分类、139 只读保护（历史）。
+
 Manage mailboxes from DeepSeek Harness over IMAP/SMTP: list and read mail, search,
 file messages by rule, mark read, remove duplicates, and send. Since 0.2.0 it also
 manages **several mailboxes at once** (QQ, 139, and other providers) and produces a
@@ -68,7 +73,7 @@ others may create them at the root.
 
 - **自定义文件夹归档 / 移动**：139 的 CAPS 没有 `MOVE`；它的 `COPY` 会返回 OK 但可能不落地，且 `\Deleted + EXPUNGE` 会生效——按「COPY + 删原件」自动归档会**静默丢信**。插件因此对无 `MOVE` 的服务商不再自动归档，139 只做只读（摘要、搜索、读信）。
 - **文件夹层级**：没有 QQ 那种「其他文件夹」根，只有 INBOX / 草稿箱 / 已发送 / 已删除 / 垃圾邮件 五个平铺目录。
-- **STATUS 计数**：明显延迟（目录里已有邮件时 `STATUS MESSAGES` 仍可能报 0），对账要用 `SEARCH`；发信前别拿 STATUS 判断。
+- **STATUS 计数不可信**：139 的 `STATUS` 明显延迟（目录里已有邮件时 `STATUS MESSAGES` 仍可能报 0）。插件已不再用它——`qqmail_check` 与 `qqmail_digest` 的数字都来自 `UID SEARCH` 实际列表；无法 SELECT 的文件夹显示 `—`，不当作 0 封。
 
 可用：登录、LIST、SELECT、SEARCH、取头部（主题/日期/发件人）、中文文件夹名。
 整理请走网页端「新建并移入」——那是 139 自己可靠的路径。
